@@ -99,8 +99,10 @@ A refused request receives `{"success": false, "data": {"code": "pollora_ajax_in
 **An action that does not choose** still runs without a check in the 1.x versions, and WordPress is told (`_doing_it_wrong()`, visible with `WP_DEBUG`, skipped while an AJAX request is answered). The next major version verifies a nonce by default. To get that behaviour now, on every action that did not choose:
 
 ```php
-add_filter('pollora/ajax/nonce_by_default', '__return_true');
+add_filter('pollora/ajax/nonce_by_default', static fn (): bool => true);
 ```
+
+Use a closure, or a `#[Filter]` class: in a Pollora application, `__return_true` is not loaded yet when `#[Ajax]` actions are registered on admin-ajax.php, and registering them fails.
 
 A nonce of a guest is tied to no user and a cached page can serve an old one: prefer a different protection for an action open to guests, and say `withoutNonce()` when you do.
 
