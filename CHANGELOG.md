@@ -5,9 +5,12 @@ All notable changes to this project are documented in this file. The format foll
 
 ## [Unreleased]
 
+## [2.0.1] - 2026-12-02
+
 ### Fixed
 
 - Registering an action before WordPress is loaded no longer fails with `Call to undefined function Pollora\Ajax\Adapter\Out\WordPress\wp_doing_ajax()`. The framework registers `#[Ajax]` actions at that point on admin-ajax.php, so an action with something to report (open to guests with no nonce choice, left unchecked by the `pollora/ajax/nonce_by_default` filter, or open to guests while requiring a capability) was not hooked, took other actions down with it, and requests answered `0` with a 400. The `_doing_it_wrong()` notice is now kept until `init` when it cannot be shown yet, and still skipped during an AJAX request.
+- Security: with the default check on (the 2.0.0 default, or the `pollora/ajax/nonce_by_default` filter returning `true`), the same failure, inside the framework's `#[Ajax]` discovery, could hook the action registered after the failing one with its defaults instead of what it declared: without its required capability, for logged-in users even when declared for guests only, and with a nonce named after the action instead of the one it chose. No released framework accepts ajax 2.0; projects that install it and use `#[Ajax(capability: ...)]` should update.
 
 ## [2.0.0] - 2026-11-27
 
