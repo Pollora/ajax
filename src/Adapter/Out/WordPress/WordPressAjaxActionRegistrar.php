@@ -141,16 +141,12 @@ class WordPressAjaxActionRegistrar implements AjaxActionRegistrarPort
 
     /**
      * Tells the developer that an action open to guests requires a capability: a guest is not logged in, so the
-     * guest side always answers 401. Skipped during an AJAX request, like the nonce notice.
+     * guest side always answers 401.
      */
     private function reportCapabilityForGuests(AjaxAction $action): void
     {
-        if (wp_doing_ajax()) {
-            return;
-        }
-
-        _doing_it_wrong(
-            'Ajax::listen("'.$action->getName().'")',
+        $this->tellDeveloper(
+            $action,
             sprintf(
                 'The AJAX action "%1$s" requires the "%2$s" capability but is open to guests. A guest is not logged in, so guests always receive a 401 from it. Restrict it to logged-in users (->forLoggedUsers()), or drop ->requireCapability() when guests must be served.',
                 $action->getName(),
@@ -161,17 +157,12 @@ class WordPressAjaxActionRegistrar implements AjaxActionRegistrarPort
     }
 
     /**
-     * Tells the developer that the action never chose how it is protected. Skipped during an AJAX request: the
-     * notice would be printed into the JSON the browser is waiting for.
+     * Tells the developer that the action never chose how it is protected.
      */
     private function reportUndecided(AjaxAction $action): void
     {
-        if (wp_doing_ajax()) {
-            return;
-        }
-
-        _doing_it_wrong(
-            'Ajax::listen("'.$action->getName().'")',
+        $this->tellDeveloper(
+            $action,
             sprintf(
                 'The AJAX action "%1$s" does not say how it is protected against cross-site request forgery. It runs without a nonce check for now; the next major version verifies a nonce by default. Declare ->requireNonce() (#[Ajax(\'%1$s\', nonce: true)]), or ->withoutNonce() (nonce: false) when no nonce makes sense. Return true from the "%2$s" filter to verify a nonce on every action that did not choose.',
                 $action->getName(),
@@ -179,5 +170,33 @@ class WordPressAjaxActionRegistrar implements AjaxActionRegistrarPort
             ),
             '1.2.0',
         );
+    }
+
+    /**
+     * Shows a notice about an action with `_doing_it_wrong()`, except during an AJAX request: it would be printed
+     * into the JSON the browser is waiting for.
+     *
+     * Actions can be registered before WordPress is loaded (the framework does it for `#[Ajax]` on admin-ajax.php,
+     * where only the plugin API exists). The notice then waits for `init`, where it can be shown and where
+     * `wp_doing_ajax()` can answer.
+     */
+    private function tellDeveloper(AjaxAction $action, string $message, string $version): void
+    {
+        $caller = 'Ajax::listen("'.$action->getName().'")';
+
+        // Holds strings only: the action may be destructing, and must not be kept alive by its own notice.
+        $tell = static function () use ($caller, $message, $version): void {
+            if (! wp_doing_ajax()) {
+                _doing_it_wrong($caller, $message, $version);
+            }
+        };
+
+        if (function_exists('wp_doing_ajax') && function_exists('_doing_it_wrong')) {
+            $tell();
+
+            return;
+        }
+
+        add_action('init', $tell);
     }
 }
