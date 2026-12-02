@@ -215,16 +215,12 @@ class WordPressAjaxActionRegistrar implements AjaxActionRegistrarPort
 
     /**
      * Tells the developer that an action open to guests requires a capability: a guest is not logged in, so the
-     * guest side always answers 401. Skipped during an AJAX request, like the nonce notice.
+     * guest side always answers 401.
      */
     private function reportCapabilityForGuests(AjaxAction $action): void
     {
-        if (wp_doing_ajax()) {
-            return;
-        }
-
-        _doing_it_wrong(
-            'Ajax::listen("'.$action->getName().'")',
+        $this->tellDeveloper(
+            $action,
             sprintf(
                 'The AJAX action "%1$s" requires the "%2$s" capability but is open to guests. A guest is not logged in, so guests always receive a 401 from it. Restrict it to logged-in users (->forLoggedUsers()), or drop ->requireCapability() when guests must be served.',
                 $action->getName(),
@@ -236,17 +232,12 @@ class WordPressAjaxActionRegistrar implements AjaxActionRegistrarPort
 
     /**
      * Tells the developer that an action open to guests got the default nonce check, which a guest or a cached page
-     * does not always satisfy: this audience is where the choice has to be made. Skipped during an AJAX request:
-     * the notice would be printed into the JSON the browser is waiting for.
+     * does not always satisfy: this audience is where the choice has to be made.
      */
     private function reportUndecidedForGuests(AjaxAction $action): void
     {
-        if (wp_doing_ajax()) {
-            return;
-        }
-
-        _doing_it_wrong(
-            'Ajax::listen("'.$action->getName().'")',
+        $this->tellDeveloper(
+            $action,
             sprintf(
                 'The AJAX action "%1$s" is open to guests and chose no nonce policy, so a nonce is verified for them too. A guest\'s nonce is tied to no user, and a cached page can serve an expired one. Declare ->requireNonce() (#[Ajax(\'%1$s\', nonce: true)]) to keep the check, or ->withoutNonce() (nonce: false) for a public or cached endpoint; that removes the check for logged-in users as well.',
                 $action->getName(),
@@ -256,17 +247,12 @@ class WordPressAjaxActionRegistrar implements AjaxActionRegistrarPort
     }
 
     /**
-     * Tells the developer that the filter turned the default check off for an action that never chose. Skipped
-     * during an AJAX request, like the notice above.
+     * Tells the developer that the filter turned the default check off for an action that never chose.
      */
     private function reportUnchecked(AjaxAction $action): void
     {
-        if (wp_doing_ajax()) {
-            return;
-        }
-
-        _doing_it_wrong(
-            'Ajax::listen("'.$action->getName().'")',
+        $this->tellDeveloper(
+            $action,
             sprintf(
                 'The AJAX action "%1$s" runs without a nonce check: it chose no nonce policy and the "%2$s" filter returned false. Declare ->requireNonce() (#[Ajax(\'%1$s\', nonce: true)]), or ->withoutNonce() (nonce: false) when no nonce makes sense.',
                 $action->getName(),
@@ -274,5 +260,33 @@ class WordPressAjaxActionRegistrar implements AjaxActionRegistrarPort
             ),
             '2.0.0',
         );
+    }
+
+    /**
+     * Shows a notice about an action with `_doing_it_wrong()`, except during an AJAX request: it would be printed
+     * into the JSON the browser is waiting for.
+     *
+     * Actions can be registered before WordPress is loaded (the framework does it for `#[Ajax]` on admin-ajax.php,
+     * where only the plugin API exists). The notice then waits for `init`, where it can be shown and where
+     * `wp_doing_ajax()` can answer.
+     */
+    private function tellDeveloper(AjaxAction $action, string $message, string $version): void
+    {
+        $caller = 'Ajax::listen("'.$action->getName().'")';
+
+        // Holds strings only: the action may be destructing, and must not be kept alive by its own notice.
+        $tell = static function () use ($caller, $message, $version): void {
+            if (! wp_doing_ajax()) {
+                _doing_it_wrong($caller, $message, $version);
+            }
+        };
+
+        if (function_exists('wp_doing_ajax') && function_exists('_doing_it_wrong')) {
+            $tell();
+
+            return;
+        }
+
+        add_action('init', $tell);
     }
 }

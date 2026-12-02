@@ -117,8 +117,10 @@ For a public or cached endpoint, say `->withoutNonce()`. **On `forAllUsers()` th
 
 ```php
 // Actions that did not choose run without a check again, as in 1.x. Each one is reported with `_doing_it_wrong()`.
-add_filter('pollora/ajax/nonce_by_default', '__return_false');
+add_filter('pollora/ajax/nonce_by_default', static fn (): bool => false);
 ```
+
+Use a closure, or a `#[Filter]` class: in a Pollora application, `__return_false` is not loaded yet when `#[Ajax]` actions are registered on admin-ajax.php, and registering them fails.
 
 Add it before the actions are registered. It receives the action name as its second argument, so it can spare only the actions you have not migrated yet. Only a strict `false` turns the check off, and it never overrides `requireNonce()` or `withoutNonce()`. It reopens your actions to cross-site request forgery: use it to migrate, not as a setting.
 
